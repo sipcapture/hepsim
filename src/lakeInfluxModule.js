@@ -11,7 +11,10 @@ const debug = !!process.env.DEBUG;
  * @param {string} s
  */
 function escapeTag(s) {
-    return String(s).replace(/([,= ])/g, '\\$1');
+    return String(s)
+        .replace(/[\r\n]+/g, ' ')        // line protocol does not allow newlines in tags
+        .replace(/\\/g, '\\\\')          // escape backslash FIRST
+        .replace(/([,= ])/g, '\\$1');
 }
 
 /**
@@ -19,7 +22,10 @@ function escapeTag(s) {
  * @param {string} s
  */
 function escapeFieldString(s) {
-    return String(s).replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+    return String(s)
+        .replace(/[\r\n]+/g, ' ')   // a raw newline would end the point
+        .replace(/\\/g, '\\\\')
+        .replace(/"/g, '\\"');
 }
 
 /**
@@ -65,20 +71,7 @@ const lakeInfluxModule = {
      */
     emitLog: (ev) => {
         if (!influxUrl) return;
-        const msg = ev.message
-            || `SBC callid=${ev.callid} event=${ev.event} scenario=${ev.scenario}`
-                + (ev.detector ? ` detector=${ev.detector}` : '');
-        const ns = `${Date.now()}000000`;
-        const line = [
-            'sbc_logs',
-            `host=${escapeTag('hepsim-sbc')}`,
-            `source=${escapeTag('telegraf')}`,
-            `sourcetype=${escapeTag('sbc_syslog')}`,
-            `callid=${escapeTag(ev.callid)}`,
-            `scenario=${escapeTag(ev.scenario)}`,
-            `event=${escapeTag(ev.event)}`,
-        ].join(',') + ` message="${escapeFieldString(msg)}" ${ns}`;
-        getLineBatcher().push(line);
+        getLineBatcher().push(formatSbcLogLine(ev, `${Date.now()}000000`));
     },
 
     /**
@@ -104,4 +97,25 @@ const lakeInfluxModule = {
     },
 };
 
+/**
+ * Build one Influx line-protocol point for an SBC log event.
+ * @param {{callid: string, scenario: string, event: string, message?: string, detector?: string}} ev
+ * @param {string} ns
+ */
+function formatSbcLogLine(ev, ns) {
+    const msg = ev.message
+        || `SBC callid=${ev.callid} event=${ev.event} scenario=${ev.scenario}`
+            + (ev.detector ? ` detector=${ev.detector}` : '');
+    return [
+        'sbc_logs',
+        `host=${escapeTag('hepsim-sbc')}`,
+        `source=${escapeTag('telegraf')}`,
+        `sourcetype=${escapeTag('sbc_syslog')}`,
+        `callid=${escapeTag(ev.callid)}`,
+        `scenario=${escapeTag(ev.scenario)}`,
+        `event=${escapeTag(ev.event)}`,
+    ].join(',') + ` message="${escapeFieldString(msg)}" ${ns}`;
+}
+
+export { escapeTag, escapeFieldString, formatSbcLogLine };
 export default lakeInfluxModule;
