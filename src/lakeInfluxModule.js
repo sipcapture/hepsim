@@ -11,7 +11,10 @@ const debug = !!process.env.DEBUG;
  * @param {string} s
  */
 function escapeTag(s) {
-    return String(s).replace(/([,= ])/g, '\\$1');
+    return String(s)
+        .replace(/[\r\n]+/g, ' ')        // line protocol does not allow newlines in tags
+        .replace(/\\/g, '\\\\')          // escape backslash FIRST
+        .replace(/([,= ])/g, '\\$1');
 }
 
 /**
@@ -104,4 +107,5 @@ const lakeInfluxModule = {
     },
 };
 
+export { escapeTag, escapeFieldString };
 export default lakeInfluxModule;
